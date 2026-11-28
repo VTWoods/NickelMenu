@@ -2,3 +2,7 @@
 	path = NickelHook
 	url = https://github.com/VTWoods/NickelHook.git
 	branch = kobo-6.0-qt6
+[submodule "tools"]
+	path = tools
+	url = https://github.com/VTWoods/KoboAgentTools.git
+	branch = main
