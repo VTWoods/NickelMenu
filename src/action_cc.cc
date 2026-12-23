@@ -298,8 +298,14 @@ NM_ACTION_(nickel_setting) {
 
     //libnickel 4.6 * _ZTV8Settings
     void *Settings_vtable = dlsym(RTLD_DEFAULT, "_ZTV8Settings");
-    NM_CHECK(nullptr, Settings_vtable, "could not dlsym the vtable for Settings");
-    NM_CHECK(nullptr, vtable_ptr(settings) == vtable_target(Settings_vtable), "unexpected vtable layout (expected class to start with a pointer to 8 bytes into the vtable)");
+    if (!Settings_vtable) {
+        Settings_SettingsD(settings);
+        NM_ERR_RET(nullptr, "could not dlsym the vtable for Settings");
+    }
+    if (vtable_ptr(settings) != vtable_target(Settings_vtable)) {
+        Settings_SettingsD(settings);
+        NM_ERR_RET(nullptr, "unexpected vtable layout (expected class to start with a pointer to 8 bytes into the vtable)");
+    }
 
     bool v = mode == mode_disable; // this gets inverted
 
@@ -710,6 +716,17 @@ NM_ACTION_(nickel_orientation) {
     #define vtable_ptr(x) *reinterpret_cast<void**&>(x)
     #define vtable_target(x) reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(x)+8)
 
+    //libnickel 4.6 * _ZTV8Settings
+    void *Settings_vtable = dlsym(RTLD_DEFAULT, "_ZTV8Settings");
+    if (!Settings_vtable) {
+        Settings_SettingsD(settings);
+        NM_ERR_RET(nullptr, "could not dlsym the vtable for Settings");
+    }
+    if (vtable_ptr(settings) != vtable_target(Settings_vtable)) {
+        Settings_SettingsD(settings);
+        NM_ERR_RET(nullptr, "unexpected vtable layout (expected class to start with a pointer to 8 bytes into the vtable)");
+    }
+
     // ---
 
     // note: these notes were last updated for 4.22.15268, but should remain
@@ -947,7 +964,8 @@ NM_ACTION_(nickel_bluetooth) {
     NM_CHECK(nullptr, sl, "could not get ServiceLocator instance");
     auto bts_sp = ServiceLocator_getBluetoothService(sl.get());
     NM_CHECK(nullptr, bts_sp, "could not get IBluetoothService instance");
-    auto *bts = reinterpret_cast<BluetoothService *>(bts_sp.data());
+    auto *bts = reinterpret_cast<BluetoothService *>(reinterpret_cast<QObject *>(bts_sp.data())->qt_metacast("BluetoothService"));
+    NM_CHECK(nullptr, bts, "IBluetoothService instance is not a BluetoothService");
 
     bool isUp = BluetoothService_up(bts);
     if (action & TOGGLE)

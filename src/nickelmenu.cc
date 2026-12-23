@@ -74,7 +74,7 @@ static void (*BoldMenuSeparator_BoldMenuSeparator)(void*, QWidget* parent);
 // New bottom tab bar which replaced the main menu on 15505+.
 typedef QWidget MainNavButton;
 typedef QWidget MainNavView;
-void (*MainNavView_MainNavView)(MainNavView*, QWidget* parent);
+MainNavView* (*MainNavView_MainNavView)(MainNavView*, QWidget* parent);
 void (*MainNavButton_MainNavButton)(MainNavButton*, QWidget* parent);
 void (*MainNavButton_setPixmap)(MainNavButton*, QString const& pixmapName);
 void (*MainNavButton_setActivePixmap)(MainNavButton*, QString const& pixmapName);
@@ -368,19 +368,19 @@ static void main_nav_button_configure(MainNavButton *btn, const char *label, con
     }
 }
 
-extern "C" __attribute__((visibility("default"))) void _nm_menu_hook2(MainNavView *_this, QWidget *parent) {
+extern "C" __attribute__((visibility("default"))) MainNavView *_nm_menu_hook2(MainNavView *_this, QWidget *parent) {
     NM_LOG("MainNavView::MainNavView(%p, %p)", _this, parent);
-    MainNavView_MainNavView(_this, parent);
+    MainNavView *ret = MainNavView_MainNavView(_this, parent);
 
-    if (!MainNavButton_MainNavButton || !MainNavButton_setPixmap || !MainNavButton_setActivePixmap || !MainNavButton_setText || !MainNavButton_setText) {
+    if (!MainNavButton_MainNavButton || !MainNavButton_setPixmap || !MainNavButton_setActivePixmap || !MainNavButton_setText) {
         NM_LOG("Could not find required MainNavButton symbols, cannot add tab button for NickelMenu main menu.");
-        return;
+        return ret;
     }
 
     QHBoxLayout *bl = _this->findChild<QHBoxLayout*>();
     if (!bl) {
         NM_LOG("Could not find QHBoxLayout(should contain MainNavButtons and be contained in the QVBoxLayout of MainNavView) in MainNavView, cannot add tab button for NickelMenu main menu.");
-        return;
+        return ret;
     }
 
     NM_LOG("Default main menu has %d buttons", bl->count());
@@ -414,14 +414,14 @@ extern "C" __attribute__((visibility("default"))) void _nm_menu_hook2(MainNavVie
     const char *enabled = nm_global_config_experimental("menu_main_15505_enabled");
     if (enabled && strcmp("0", enabled) == 0) {
         NM_LOG("Main menu NickelMenu button disabled");
-        return;
+        return ret;
     }
 
     NM_LOG("Adding main menu button in tab bar for firmware 4.23.15505+.");
     MainNavButton *btn = reinterpret_cast<MainNavButton*>(calloc(1, 256));
     if (!btn) { // way larger than a MainNavButton, but better to be safe
         NM_LOG("Failed to allocate memory for MainNavButton, cannot add tab button for NickelMenu main menu.");
-        return;
+        return ret;
     }
 
     MainNavButton_MainNavButton(btn, parent);
@@ -437,7 +437,7 @@ extern "C" __attribute__((visibility("default"))) void _nm_menu_hook2(MainNavVie
     QPushButton *sh = new QPushButton(_this); // HACK: we use a QPushButton as an adaptor so we can connect an old-style signal with the new-style connect without needing a custom QObject
     if (!QWidget::connect(btn, SIGNAL(tapped()), sh, SIGNAL(pressed()))) {
         NM_LOG("Failed to connect SIGNAL(tapped()) on TouchLabel to SIGNAL(pressed()) on the QPushButton shim, cannot add tab button for NickelMenu main menu.");
-        return;
+        return ret;
     }
     sh->setVisible(false);
 
@@ -483,7 +483,7 @@ extern "C" __attribute__((visibility("default"))) void _nm_menu_hook2(MainNavVie
             // (also see _ZN28AbstractNickelMenuController18createMenuTextItemEP5QMenuRK7QStringbbS4_, which seems to do the gestures itself instead of calling registerForTapGestures)
 
             MenuTextItem *mti = reinterpret_cast<MenuTextItem*>(calloc(1, 256)); // about 3x larger than the 15505 size (92)
-            if (!it) {
+            if (!mti) {
                 NM_LOG("failed to allocate memory for config item");
                 menu->deleteLater();
                 ConfirmationDialogFactory_showOKDialog(QLatin1String("NickelMenu"), QLatin1String("Failed to allocate memory for menu item."));
@@ -538,6 +538,7 @@ extern "C" __attribute__((visibility("default"))) void _nm_menu_hook2(MainNavVie
     _this->ensurePolished();
 
     NM_LOG("Added button.");
+    return ret;
 }
 
 // _nm_menu_hook4_item gets/sets the current menu item. It must only be called
