@@ -1,12 +1,21 @@
-override NH_QT_MAJOR := 6
+# Firmware 4.x uses Qt 5 (NickelTC, KoboRoot.tgz); 5.x and newer use Qt 6
+# (kobuild:nickel-qt6, Kobo.tgz). Build the latter with NH_QT_MAJOR=6, and run
+# "make clean" when switching.
 include NickelHook/NickelHook.mk
 
-override PKGCONF  += Qt6Widgets
+override PKGCONF  += Qt$(NH_QT_MAJOR)Widgets
 override LIBRARY  := src/libnm.so
 override SOURCES  += src/action.c src/action_c.c src/action_cc.cc src/config.c src/generator.c src/generator_c.c src/kfmon.c src/nickelmenu.cc src/util.c
-override QRCS     += res/doc.qrc
 override CFLAGS   += -Wall -Wextra -Werror -fvisibility=hidden
 override CXXFLAGS += -Wall -Wextra -Werror -Wno-missing-field-initializers -isystemlib -fvisibility=hidden -fvisibility-inlines-hidden
+
+ifeq ($(NH_QT_MAJOR),6)
+override QRCS     += res/doc.qrc
+else
+override KOBOROOT += res/doc:$(NM_CONFIG_DIR)/doc
+# so "make clean" also removes what a Qt 6 build left behind
+override GENERATED += res/doc.rcc res/doc.rcc.o res/doc.rcc.d
+endif
 
 override SKIPCONFIGURE += strip
 strip:

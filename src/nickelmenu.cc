@@ -132,8 +132,10 @@ static struct nh_hook NickelMenuHook[] = {
     // selection menu injection
     {.sym = "_ZN23SelectionMenuController11addMenuItemEP17SelectionMenuViewP12MenuTextItemPKc", .sym_new = "_nm_menu_hook3", .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(SelectionMenuController_addMenuItem),        .desc = "selection menu injection",                     .optional = true}, //libnickel 4.20.14622 * _ZN23SelectionMenuController11addMenuItemEP17SelectionMenuViewP12MenuTextItemPKc
     {.sym = "_ZN18WebSearchMixinBase17doWikipediaSearchERK7QStringS2_",                         .sym_new = "_nm_menu_hook4", .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(WebSearchMixinBase_doWikipediaSearch),       .desc = "selection menu injection (wikipedia handler)", .optional = true}, //libnickel 4.20.14622 * _ZN18WebSearchMixinBase17doWikipediaSearchERK7QStringS2_
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     {.sym = "_ZN23SelectionMenuController18setupSearchOptionsEb",                               .sym_new = "_nm_menu_hook5", .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(SelectionMenuController_setupSearchOptions), .desc = "selection search menu injection (6.0+)",       .optional = true}, //libnickel 4.20.14622 * _ZN23SelectionMenuController18setupSearchOptionsEb
     {.sym = "_ZN23SelectionMenuControllerC1EP7QWidgetP17HighlightDelegateRK6Volume",            .sym_new = "_nm_menu_hook6", .lib = "libnickel.so.1.0.0", .out = nh_symoutptr(SelectionMenuController_SelectionMenuController), .desc = "selection menu highlight delegate capture (6.0+)", .optional = true}, //libnickel 6.0 * _ZN23SelectionMenuControllerC1EP7QWidgetP17HighlightDelegateRK6Volume
+#endif
 
     // null
     {0},
@@ -205,6 +207,7 @@ static void nm_menu_item_do(nm_menu_item_t *it, nm_argtransform_t argtransform, 
 // _nm_menu_inject handles the QMenu::aboutToShow signal and injects menu items.
 static void _nm_menu_inject(void *nmc, QMenu *menu, nm_menu_location_t loc, int at);
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 extern int qInitResources();
 
 static void nm_provision_doc() {
@@ -240,6 +243,7 @@ static void nm_provision_doc() {
         NM_LOG("doc: provisioned %s/doc (%d bytes)", NM_CONFIG_DIR, static_cast<int>(desired.size()));
     dst.close();
 }
+#endif
 
 static int nm_init() {
     #ifdef NM_UNINSTALL_CONFIGDIR
@@ -248,7 +252,9 @@ static int nm_init() {
     NM_LOG("feature: NM_UNINSTALL_CONFIGDIR: false");
     #endif
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     nm_provision_doc();
+#endif
 
     NM_LOG("updating config");
 
@@ -624,12 +630,14 @@ static int _nm_selectedtext_slot() {
     return cached;
 }
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 extern "C" __attribute__((visibility("default"))) SelectionMenuController *_nm_menu_hook6(SelectionMenuController *_this, QWidget *parent, void *delegate, void const *volume) {
     SelectionMenuController *ret = SelectionMenuController_SelectionMenuController(_this, parent, delegate, volume);
     if (_this && delegate)
         _this->setProperty("nm_highlight_delegate", QVariant::fromValue(delegate));
     return ret;
 }
+#endif
 
 static QString _nm_selmenu_text(SelectionMenuController *_this) {
     // On Kobo OS 6.x, SelectionMenuController receives HighlightDelegate* in
@@ -753,6 +761,7 @@ extern "C" __attribute__((visibility("default"))) void _nm_menu_hook3(SelectionM
     _nm_selmenu_inject(_this, smv, loc);
 }
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 extern "C" __attribute__((visibility("default"))) void _nm_menu_hook5(SelectionMenuController *_this, bool showBack) {
     NM_LOG("hook5: %p %d", _this, showBack);
     _nm_in_search_options = true;
@@ -778,6 +787,7 @@ extern "C" __attribute__((visibility("default"))) void _nm_menu_hook5(SelectionM
         _nm_selmenu_inject(_this, smv, NM_MENU_LOCATION(selection_search));
     }
 }
+#endif
 
 typedef struct {
     QString const& selection;
@@ -789,8 +799,8 @@ char *_nm_selmenu_argtransform(void *data, const char *arg) {
     QString src = QString::fromUtf8(arg), res;
     QRegularExpression re = QRegularExpression("\\{([1])\\|([aAfnsSuwx]*)\\|([\"$%]*)\\}");
 
-    for (QStringView x(src); x.length() > 0;) {
-        QRegularExpressionMatch m = re.match(x.toString());
+    for (QString x = src; x.length() > 0;) {
+        QRegularExpressionMatch m = re.match(x);
 
         if (!m.hasMatch()) {
             res += x;
@@ -801,27 +811,27 @@ char *_nm_selmenu_argtransform(void *data, const char *arg) {
         QString tmp;
 
         for (int k = 0; k < m.capturedLength(1); k++) {
-            switch (m.capturedView(1).at(k).toLatin1()) {
+            switch (m.captured(1).at(k).toLatin1()) {
             case '1': tmp = d->selection; break;
             }
         }
 
         for (int k = 0; k < m.capturedLength(2); k++) {
-            switch (m.capturedView(2).at(k).toLatin1()) {
+            switch (m.captured(2).at(k).toLatin1()) {
             case 'a': tmp = tmp.toLower(); break;
             case 'A': tmp = tmp.toUpper(); break;
             case 'f': tmp = tmp.split(QRegularExpression("\\s")).first(); break;
             case 'n': tmp = tmp.remove(QRegularExpression("[^0-9a-zA-Z]")); break;
             case 's': tmp = tmp.trimmed(); break;
             case 'S': tmp = tmp.simplified(); break;
-            case 'u': if (tmp.length() == 0) { nm_err_set("argtransform: empty substitution result for %s", qPrintable(m.capturedView(0).toString())); return NULL; }; break;
+            case 'u': if (tmp.length() == 0) { nm_err_set("argtransform: empty substitution result for %s", qPrintable(m.captured(0))); return NULL; }; break;
             case 'w': tmp = tmp.remove(QRegularExpression("\\s")); break;
             case 'x': tmp = tmp.replace(QRegularExpression("\\s"), "_"); break;
             }
         }
 
         for (int k = 0; k < m.capturedLength(3); k++) {
-            switch (m.capturedView(3).at(k).toLatin1()) {
+            switch (m.captured(3).at(k).toLatin1()) {
             case '"':
                 tmp = tmp
                     .replace("\"", "\\\"")
