@@ -17,9 +17,14 @@ permissions:
 
 jobs:
   build:
-    name: NickelMenu (Qt 6)
+    name: NickelMenu
     runs-on: ubuntu-latest
+    env:
+      TAG_NAME: ${{ inputs.tag_name }} # never interpolate this into a script
     steps:
+    - name: Check tag name
+      run: |
+        [[ "$TAG_NAME" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "unexpected tag name"; exit 1; }
     - name: Checkout
       uses: actions/checkout@v6
       with:
@@ -31,12 +36,23 @@ jobs:
           -u "$(id -u):$(id -g)" \
           -v "$PWD:/work" -w /work \
           ghcr.io/nicoverbruggen/kobuild:nickel-qt6@sha256:0e9ff2d3afe09f963031204e53184bcafeeac5e0a47deb157b192db1438d557c \
-          make VERSION="${{ inputs.tag_name }}" clean all strip kobo
+          make NH_QT_MAJOR=6 VERSION="$TAG_NAME" clean all strip kobo
+        mv Kobo.tgz "$RUNNER_TEMP/Kobo.tgz" # "make clean" below would delete it
+    - name: Build KoboRoot.tgz (Qt 5)
+      run: |
+        docker run --rm \
+          -u "$(id -u):$(id -g)" \
+          -v "$PWD:/work" -w /work \
+          --entrypoint make \
+          ghcr.io/pgaskin/nickeltc:1.0@sha256:3296eb400d270cfd26f5773ab09625d4469f85680b3a191951dfb78d8ade7840 \
+          VERSION="$TAG_NAME" clean all koboroot
+        mv "$RUNNER_TEMP/Kobo.tgz" Kobo.tgz
     - name: Attest
       uses: actions/attest-build-provenance@v3
       with:
         subject-path: |
           Kobo.tgz
+          KoboRoot.tgz
     - name: Create draft release
       uses: actions/github-script@v8
       id: draft_release
@@ -57,10 +73,12 @@ jobs:
         retries: 3 # note: this applies to individual github.rest calls, not the entire script
         script: |
           const {readFile} = require('fs').promises
-          await github.rest.repos.uploadReleaseAsset({
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            release_id: '${{steps.draft_release.outputs.id}}',
-            name: 'Kobo.tgz',
-            data: await readFile(`Kobo.tgz`),
-          })
+          for (const name of ['KoboRoot.tgz', 'Kobo.tgz']) {
+            await github.rest.repos.uploadReleaseAsset({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: '${{steps.draft_release.outputs.id}}',
+              name: name,
+              data: await readFile(name),
+            })
+          }

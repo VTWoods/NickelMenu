@@ -8,6 +8,7 @@
 .cache/
 compile_commands.json
 /Kobo.tgz
+/KoboRoot.tgz
 /src/libnm.so
 /src/*.d
 /res/doc.rcc

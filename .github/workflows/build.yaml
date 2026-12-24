@@ -6,8 +6,31 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    name: NickelMenu (Qt 6)
+  build-qt5:
+    name: NickelMenu (firmware 4.x, Qt 5)
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6
+      with:
+        submodules: true
+        fetch-depth: 0
+    - name: Detect version
+      id: ver
+      run: echo "version=$(git describe --tags --always --dirty)" >> "$GITHUB_OUTPUT"
+    - name: Build KoboRoot.tgz (Qt 5)
+      uses: docker://ghcr.io/pgaskin/nickeltc:1.0@sha256:3296eb400d270cfd26f5773ab09625d4469f85680b3a191951dfb78d8ade7840
+      with:
+        entrypoint: make
+        args: VERSION=${{ steps.ver.outputs.version }} all koboroot
+    - name: Upload
+      uses: actions/upload-artifact@v5
+      with:
+        name: NickelMenu-4.x
+        path: KoboRoot.tgz
+
+  build-qt6:
+    name: NickelMenu (firmware 5.x/6.x, Qt 6)
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
@@ -24,9 +47,9 @@ jobs:
           -u "$(id -u):$(id -g)" \
           -v "$PWD:/work" -w /work \
           ghcr.io/nicoverbruggen/kobuild:nickel-qt6@sha256:0e9ff2d3afe09f963031204e53184bcafeeac5e0a47deb157b192db1438d557c \
-          make VERSION="${{ steps.ver.outputs.version }}" clean all strip kobo
+          make NH_QT_MAJOR=6 VERSION="${{ steps.ver.outputs.version }}" clean all strip kobo
     - name: Upload
       uses: actions/upload-artifact@v5
       with:
-        name: NickelMenu
+        name: NickelMenu-5.x-6.x
         path: Kobo.tgz
